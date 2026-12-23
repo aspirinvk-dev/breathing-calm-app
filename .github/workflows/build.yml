@@ -1,0 +1,127 @@
+name: Build AAB & APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK components
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Download bundletool
+        run: |
+          curl -sL https://github.com/nickalcala/nickalcala.github.io/raw/refs/heads/master/bundletool-all-1.17.2.jar -o bundletool.jar
+
+      - name: Compile Java
+        run: |
+          mkdir -p build/classes
+          javac --release 8 \
+            -cp "$ANDROID_HOME/platforms/android-35/android.jar" \
+            -d build/classes \
+            app/src/main/java/com/jkim/breathmeditation/MainActivity.java
+
+      - name: Create DEX
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/d8" \
+            --release \
+            --min-api 24 \
+            --output build/ \
+            build/classes/com/jkim/breathmeditation/*.class
+
+      - name: Build base APK with aapt2
+        run: |
+          AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+          PLATFORM="$ANDROID_HOME/platforms/android-35/android.jar"
+
+          # Compile resources
+          mkdir -p build/compiled
+          $AAPT2 compile --dir app/src/main/res -o build/compiled/
+
+          # Link
+          $AAPT2 link \
+            -I "$PLATFORM" \
+            --manifest app/src/main/AndroidManifest.xml \
+            -o build/base.apk \
+            --auto-add-overlay \
+            build/compiled/*.flat
+
+          # Inject classes.dex and assets
+          cd build
+          mkdir -p tmp && cd tmp
+          unzip -q ../base.apk
+          cp ../classes.dex .
+          mkdir -p assets
+          cp ../../app/src/main/assets/index.html assets/
+          zip -q -r ../base-full.apk . -x '*.DS_Store'
+          cd ../..
+
+      - name: Build AAB with bundletool
+        run: |
+          cd build/tmp
+          mkdir -p module/manifest module/dex module/assets module/res module/root
+          cp AndroidManifest.xml module/manifest/
+          cp classes.dex module/dex/
+          cp assets/index.html module/assets/
+          cp -r res/* module/res/ 2>/dev/null || true
+          cp resources.pb module/ 2>/dev/null || true
+
+          # Create module zip
+          cd module
+          zip -q -r ../../base.zip .
+          cd ../../..
+
+          java -jar bundletool.jar build-bundle \
+            --modules=build/base.zip \
+            --output=build/breath.aab
+
+      - name: Sign AAB
+        run: |
+          echo "${{ secrets.UPLOAD_KEYSTORE_B64 }}" | base64 -d > upload-key.jks
+          jarsigner -keystore upload-key.jks \
+            -storepass "${{ secrets.KEYSTORE_PASSWORD }}" \
+            -keypass "${{ secrets.KEY_PASSWORD }}" \
+            build/breath.aab upload
+          rm upload-key.jks
+
+      - name: Build test APK from AAB
+        run: |
+          echo "${{ secrets.UPLOAD_KEYSTORE_B64 }}" | base64 -d > upload-key.jks
+          java -jar bundletool.jar build-apks \
+            --bundle=build/breath.aab \
+            --output=build/breath.apks \
+            --mode=universal \
+            --ks=upload-key.jks \
+            --ks-pass="pass:${{ secrets.KEYSTORE_PASSWORD }}" \
+            --ks-key-alias=upload \
+            --key-pass="pass:${{ secrets.KEY_PASSWORD }}"
+          unzip -p build/breath.apks universal.apk > build/breath-universal.apk
+          rm upload-key.jks
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: breath-aab
+          path: build/breath.aab
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: breath-apk
+          path: build/breath-universal.apk
