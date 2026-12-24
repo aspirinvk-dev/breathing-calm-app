@@ -49,7 +49,7 @@ jobs:
             --output build/ \
             build/classes/com/jkim/breathmeditation/*.class
 
-      - name: Build base APK with aapt2
+      - name: Build proto APK with aapt2
         run: |
           AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
           PLATFORM="$ANDROID_HOME/platforms/android-35/android.jar"
@@ -58,38 +58,33 @@ jobs:
           mkdir -p build/compiled
           $AAPT2 compile --dir app/src/main/res -o build/compiled/
 
-          # Link
+          # Link with --proto-format for bundletool compatibility
           $AAPT2 link \
             -I "$PLATFORM" \
             --manifest app/src/main/AndroidManifest.xml \
             -o build/base.apk \
+            --proto-format \
             --auto-add-overlay \
             build/compiled/*.flat
 
-          # Inject classes.dex and assets
-          cd build
-          mkdir -p tmp && cd tmp
-          unzip -q ../base.apk
-          cp ../classes.dex .
-          mkdir -p assets
-          cp ../../app/src/main/assets/index.html assets/
-          zip -q -r ../base-full.apk . -x '*.DS_Store'
-          cd ../..
-
       - name: Build AAB with bundletool
         run: |
-          cd build/tmp
-          mkdir -p module/manifest module/dex module/assets module/res module/root
-          cp AndroidManifest.xml module/manifest/
-          cp classes.dex module/dex/
-          cp assets/index.html module/assets/
-          cp -r res/* module/res/ 2>/dev/null || true
-          cp resources.pb module/ 2>/dev/null || true
+          # Extract proto-format APK
+          mkdir -p build/module
+          cd build/module
+          unzip -q ../base.apk
+
+          # Add classes.dex
+          mkdir -p dex
+          cp ../classes.dex dex/
+
+          # Add assets
+          mkdir -p assets
+          cp ../../app/src/main/assets/index.html assets/
 
           # Create module zip
-          cd module
-          zip -q -r ../../base.zip .
-          cd ../../..
+          zip -q -r ../base.zip .
+          cd ../..
 
           java -jar bundletool.jar build-bundle \
             --modules=build/base.zip \
