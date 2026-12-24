@@ -69,12 +69,16 @@ jobs:
 
       - name: Build AAB with bundletool
         run: |
-          # Extract proto-format APK
+          # Extract proto-format APK and restructure for bundletool
           mkdir -p build/module
           cd build/module
           unzip -q ../base.apk
 
-          # Add classes.dex
+          # bundletool expects manifest/AndroidManifest.xml
+          mkdir -p manifest
+          mv AndroidManifest.xml manifest/
+
+          # Add classes.dex in dex/ directory
           mkdir -p dex
           cp ../classes.dex dex/
 
