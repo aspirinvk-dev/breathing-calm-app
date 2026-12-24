@@ -29,7 +29,9 @@ jobs:
 
       - name: Download bundletool
         run: |
-          curl -sL https://github.com/nickalcala/nickalcala.github.io/raw/refs/heads/master/bundletool-all-1.17.2.jar -o bundletool.jar
+          curl -sL -o bundletool.jar \
+            https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
+          file bundletool.jar
 
       - name: Compile Java
         run: |
