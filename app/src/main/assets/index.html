@@ -155,12 +155,14 @@ function curve(p,w,h,pad,label){
     if(label)s+=`<text x="${(x+nx)/2}" y="${h-4}" text-anchor="middle" fill="#26392c" font-size="${p.length>3||sec<2?13:14}">${sec<2?'+':''}${label&&p.length<4&&sec>1?txt+' ':''}${sec}초</text>`;
     x=nx;y=ny}
   return s}
+const GAP=1; // 호흡 단계 사이 간격(초)
 function plan(m,sec){ // 전체 호흡을 순서대로 펼침
   const p=pat(m),q=[];let t=0,c=0,y=0;
-  const add=P=>{P.forEach((x,i)=>{const a=y;y=x[0]=='i'?(P[i+1]?.[0]=='i'?.8:1):x[0]=='o'?0:y;q.push({s:t,x,c,a,b:y});t+=x[1]});c++};
-  const n=Math.max(1,Math.round(sec/sum(p))),k=m.first?Math.min(m.first,n):n;for(let i=0;i<k;i++)add(p);
-  if(m.then)for(let r=Math.round((sec-t)/sum(m.then));r>0;r--)add(m.then);
-  return {q,len:t,N:c}}
+  const gs=p=>sum(p)+p.length*GAP;
+  const add=P=>{P.forEach((x,i)=>{const a=y;y=x[0]=='i'?(P[i+1]?.[0]=='i'?.8:1):x[0]=='o'?0:y;q.push({s:t,x,c,a,b:y});t+=x[1]+GAP});c++};
+  const n=Math.max(1,Math.round(sec/gs(p))),k=m.first?Math.min(m.first,n):n;for(let i=0;i<k;i++)add(p);
+  if(m.then)for(let r=Math.round((sec-t)/gs(m.then));r>0;r--)add(m.then);
+  return {q,len:t>GAP?t-GAP:t,N:c}}
 
 const chip=(L,on,a)=>L.map(([k,t])=>`<button data-k="${k}" aria-pressed="${on(k)}">${t}</button>`).join('');
 function list(){
@@ -264,7 +266,7 @@ function frame(){
   if(e<0){w='눈을 감으세요'}
   else if(e>=run.len){w='마칩니다'}
   else{if(run.q[run.v].s>e)run.v=0;while(run.q[run.v+1]?.s<=e)run.v++;
-    const {s,c,a,b,x:[k,sec,,txt]}=run.q[run.v],v=e-s,ease=.5-Math.cos(Math.PI*v/sec)/2;n=Math.floor(v)+1;w=txt;
+    const {s,c,a,b,x:[k,sec,,txt]}=run.q[run.v],v=Math.min(e-s,sec-.001),ease=.5-Math.cos(Math.PI*v/sec)/2;n=Math.floor(v)+1;w=txt;
     sc=.56+.42*(a+(b-a)*ease);if(run.m.cnt&&k=='o')n=c%10+1}
   if($('n').textContent!=n)$('n').textContent=n;if($('ph').textContent!=w)$('ph').textContent=w;
   $('n').hidden=n==='';
