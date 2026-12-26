@@ -23,104 +23,22 @@ jobs:
         with:
           packages: ''
 
-      - name: Install SDK components
-        run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-
       - name: Download bundletool
         run: |
           curl -sL -o bundletool.jar \
             https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
           file bundletool.jar
 
-      - name: Download play-services-ads
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Build AAB
         run: |
-          mkdir -p build/libs
-          # Download play-services-ads AAR and its dependencies from Maven Central / Google Maven
-          MAVEN="https://dl.google.com/dl/android/maven2"
-          ADS_VER="24.3.0"
-          LITE_VER="24.3.0"
-          # play-services-ads-lite (contains AdView, AdRequest, MobileAds)
-          curl -sL -o build/libs/play-services-ads-lite.aar \
-            "$MAVEN/com/google/android/gms/play-services-ads-lite/$LITE_VER/play-services-ads-lite-$LITE_VER.aar"
-          curl -sL -o build/libs/play-services-ads.aar \
-            "$MAVEN/com/google/android/gms/play-services-ads/$ADS_VER/play-services-ads-$ADS_VER.aar"
-          # Extract classes.jar from AARs
-          mkdir -p build/libs/ads-lite build/libs/ads
-          cd build/libs/ads-lite && unzip -qo ../play-services-ads-lite.aar classes.jar 2>/dev/null && cd ../../..
-          cd build/libs/ads && unzip -qo ../play-services-ads.aar classes.jar 2>/dev/null && cd ../../..
-          # Also need play-services-basement
-          BASEMENT_VER="18.5.0"
-          curl -sL -o build/libs/play-services-basement.aar \
-            "$MAVEN/com/google/android/gms/play-services-basement/$BASEMENT_VER/play-services-basement-$BASEMENT_VER.aar"
-          mkdir -p build/libs/basement
-          cd build/libs/basement && unzip -qo ../play-services-basement.aar classes.jar 2>/dev/null && cd ../../..
-
-      - name: Compile Java
-        run: |
-          mkdir -p build/classes
-          ADS_CP="build/libs/ads-lite/classes.jar:build/libs/ads/classes.jar:build/libs/basement/classes.jar"
-          javac --release 8 \
-            -cp "$ANDROID_HOME/platforms/android-35/android.jar:$ADS_CP" \
-            -d build/classes \
-            app/src/main/java/com/jkim/breathmeditation/MainActivity.java
-
-      - name: Create DEX
-        run: |
-          "$ANDROID_HOME/build-tools/35.0.0/d8" \
-            --release \
-            --min-api 24 \
-            --lib "$ANDROID_HOME/platforms/android-35/android.jar" \
-            --output build/ \
-            build/classes/com/jkim/breathmeditation/*.class \
-            build/libs/ads-lite/classes.jar \
-            build/libs/ads/classes.jar \
-            build/libs/basement/classes.jar
-
-      - name: Build proto APK with aapt2
-        run: |
-          AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
-          PLATFORM="$ANDROID_HOME/platforms/android-35/android.jar"
-
-          # Compile resources
-          mkdir -p build/compiled
-          $AAPT2 compile --dir app/src/main/res -o build/compiled/
-
-          # Link with --proto-format for bundletool compatibility
-          $AAPT2 link \
-            -I "$PLATFORM" \
-            --manifest app/src/main/AndroidManifest.xml \
-            -o build/base.apk \
-            --proto-format \
-            --auto-add-overlay \
-            build/compiled/*.flat
-
-      - name: Build AAB with bundletool
-        run: |
-          # Extract proto-format APK and restructure for bundletool
-          mkdir -p build/module
-          cd build/module
-          unzip -q ../base.apk
-
-          # bundletool expects manifest/AndroidManifest.xml
-          mkdir -p manifest
-          mv AndroidManifest.xml manifest/
-
-          # Add classes.dex in dex/ directory
-          mkdir -p dex
-          cp ../classes.dex dex/
-
-          # Add assets
-          mkdir -p assets
-          cp ../../app/src/main/assets/index.html assets/
-
-          # Create module zip
-          zip -q -r ../base.zip .
-          cd ../..
-
-          java -jar bundletool.jar build-bundle \
-            --modules=build/base.zip \
-            --output=build/breath.aab
+          gradle --no-daemon :app:bundleRelease
+          mkdir -p build
+          cp app/build/outputs/bundle/release/app-release.aab build/breath.aab
 
       - name: Sign AAB
         run: |
