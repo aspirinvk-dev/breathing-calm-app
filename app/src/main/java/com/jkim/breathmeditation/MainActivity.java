@@ -1,5 +1,5 @@
 package com.jkim.breathmeditation;
-import android.app.Activity;import android.content.Intent;import android.graphics.*;import android.net.Uri;import android.os.*;import android.view.*;import android.webkit.*;import android.widget.FrameLayout;import android.window.*;import java.io.*;
+import android.app.Activity;import android.content.Intent;import android.graphics.*;import android.net.Uri;import android.os.*;import android.util.DisplayMetrics;import android.view.*;import android.webkit.*;import android.widget.FrameLayout;import android.window.*;import com.google.android.gms.ads.*;import com.google.android.gms.ads.AdRequest;import com.google.android.gms.ads.AdView;import com.google.android.gms.ads.AdSize;import java.io.*;
 public class MainActivity extends Activity {
   private WebView web;private FrameLayout root;private static final String HOST="app.breath.local";
   @Override protected void onCreate(Bundle b){super.onCreate(b);
@@ -7,7 +7,7 @@ public class MainActivity extends Activity {
     if(Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,w)->{
       Insets i=w.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(i.left,i.top,i.right,i.bottom);return WindowInsets.CONSUMED;});
     if(Build.VERSION.SDK_INT>=33)Back.add(this);
-    make();bar("#d5e3cf");}
+    make();bar("#d5e3cf");initAds();}
   private static class Back{static void add(final MainActivity a){a.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT,()->a.back());}}
   private void make(){
     web=new WebView(this);web.setBackgroundColor(Color.TRANSPARENT);web.setOverScrollMode(View.OVER_SCROLL_NEVER);web.setVerticalScrollBarEnabled(false);
@@ -23,8 +23,16 @@ public class MainActivity extends Activity {
     else{int f=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|(Build.VERSION.SDK_INT>=26?View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR:0);w.getDecorView().setSystemUiVisibility(day?f:0);}}
   private void back(){web.evaluateJavascript("window.appBack?appBack():false",v->{if(!"true".equals(v))moveTaskToBack(true);});}
   @Override public void onBackPressed(){back();}
+  private AdView adView;
+  private void initAds(){
+    MobileAds.initialize(this,s->{});
+    adView=new AdView(this);adView.setAdUnitId("ca-app-pub-8218455242926974/1691263560");
+    DisplayMetrics dm=getResources().getDisplayMetrics();int w=(int)(dm.widthPixels/dm.density);
+    adView.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this,w));
+    FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+    root.addView(adView,lp);adView.loadAd(new AdRequest.Builder().build());}
   @Override protected void onStop(){web.evaluateJavascript("window.appPause&&appPause()",null);super.onStop();}
-  @Override protected void onDestroy(){root.removeAllViews();web.destroy();super.onDestroy();}
+  @Override protected void onDestroy(){if(adView!=null)adView.destroy();root.removeAllViews();web.destroy();super.onDestroy();}
   private static class Client extends WebViewClient{final MainActivity a;Client(MainActivity a){this.a=a;}
     @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){Uri u=r.getUrl();if(!HOST.equals(u.getHost()))return null;
       if("/index.html".equals(u.getPath()))try{return new WebResourceResponse("text/html","utf-8",a.getAssets().open("index.html"));}catch(IOException e){}
